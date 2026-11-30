@@ -6,6 +6,21 @@ implemented behaviour only; planned work is not listed as available.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-11-30
+
+### Fixed
+
+- An explicit `--home` (and any explicit HOME passed by a tool) now wins over an
+  ambient `XDG_CONFIG_HOME` when locating the user catalog, so scanning another
+  tree can no longer silently read the wrong declarations.
+- The test suite is portable: checks that need `/proc` are skipped where the
+  descriptor table is absent, temporary paths are resolved (macOS `/private/var`),
+  and process names are matched without assuming `python3`.
+
+### Changed
+
+- CI uses `actions/checkout@v7` and `actions/setup-python@v7`.
+
 ## [1.0.0] - 2026-11-30
 
 First public release.
