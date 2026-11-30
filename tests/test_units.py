@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import tarfile
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -311,6 +313,39 @@ class ArchiveErrorsTest(unittest.TestCase):
         # The library surfaces the OSError; the CLI turns it into "erreur : ..." and exit 1.
         with self.assertRaises(OSError):
             archive.read_manifest("/nonexistent/archive.tar.gz", "passphrase")
+
+
+class _SlowGpg:
+    """A gpg process that has not exited yet when tarfile rejects its first bytes."""
+
+    def __init__(self, message: bytes):
+        self.returncode = None
+        self._hx_stderr = tempfile.TemporaryFile()
+        self._hx_stderr.write(message)
+        self._hx_stderr.flush()
+        self._hx_stderr.seek(0)
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        time.sleep(0.05)
+        self.returncode = 2
+        return 2
+
+
+class StreamErrorTest(unittest.TestCase):
+    def test_a_wrong_passphrase_is_recognised_even_if_gpg_exits_late(self):
+        # Why: on a slow runner tarfile fails before gpg writes "Bad session key"; the user
+        # must still see "wrong passphrase" (exit 4), never "invalid archive" (exit 2).
+        proc = _SlowGpg(b"gpg: decryption failed: Bad session key\n")
+        with self.assertRaises(archive.WrongPassphrase):
+            raise archive._stream_error(tarfile.ReadError("not a gzip file"), proc, wait=5)
+
+    def test_another_gpg_failure_stays_an_integrity_error(self):
+        proc = _SlowGpg(b"gpg: invalid packet (ctb=00)\n")
+        with self.assertRaises(archive.IntegrityError):
+            raise archive._stream_error(tarfile.ReadError("not a gzip file"), proc, wait=5)
 
 
 class CliRenderingTest(unittest.TestCase):

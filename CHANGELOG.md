@@ -6,6 +6,16 @@ implemented behaviour only; planned work is not listed as available.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-11-30
+
+### Fixed
+
+- A wrong passphrase could be reported as "archive illisible : not a gzip file"
+  when gpg had not exited yet at the moment tarfile rejected the first bytes
+  (observed on macOS 3.10, where process startup is slower). The stream error now
+  waits briefly for gpg's verdict, so exit code 4 ("wrong passphrase") is
+  deterministic instead of a timing race.
+
 ## [1.1.0] - 2026-11-30
 
 ### Added

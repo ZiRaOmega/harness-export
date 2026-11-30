@@ -64,6 +64,13 @@ MUTATIONS = [
         "    if False:\n",
         ["tests.test_inspect_diff.ExportVerifyTest.test_a_good_archive_is_read_back_and_checked"],
     ),
+    (
+        "course gpg/passphrase erronée non départagée",
+        "harness_export/archive.py",
+        "        if wait and proc.poll() is None:\n",
+        "        if False and proc.poll() is None:\n",
+        ["tests.test_units.StreamErrorTest.test_a_wrong_passphrase_is_recognised_even_if_gpg_exits_late"],
+    ),
 ]
 
 

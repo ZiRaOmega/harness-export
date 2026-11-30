@@ -19,7 +19,7 @@ network, and never needs a credential.
 ## Run
 
 ```bash
-python3 -m unittest discover -s tests -t .        # whole suite (~14 s, 217 tests)
+python3 -m unittest discover -s tests -t .        # whole suite (~14 s, 219 tests)
 python3 -m unittest tests.test_e2e -v             # one layer
 python3 -m unittest tests.test_units.CliRenderingTest.test_git_state_covers_clean_dirty_and_unknown
 ruff check .
@@ -40,9 +40,10 @@ Coverage does not see subprocesses, so `__main__.py` is covered by
 ## Prove the tests can fail
 
 A green suite proves nothing if the tests cannot detect a regression. The mutation
-check breaks seven behaviours on purpose (explicit HOME, portability warning, exit
-code, archive sniffing, restore backup, permission comparison, `export --verify`),
-runs the relevant tests, expects red, and restores every file:
+check breaks eight behaviours on purpose (explicit HOME, portability warning, exit
+code, archive sniffing, restore backup, permission comparison, `export --verify`,
+wrong-passphrase race), runs the relevant tests, expects red, and restores every
+file:
 
 ```bash
 python3 tools/mutation_check.py     # prints MUTATIONS_DETECTED and exits 0

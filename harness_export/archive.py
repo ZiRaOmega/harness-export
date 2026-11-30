@@ -494,11 +494,22 @@ def write_archive(out_path, scan, passphrase=None, *, plaintext=False, progress=
 
 # ---- read ----------------------------------------------------------------------------------------
 
-def _stream_error(exc, proc):
+def _stream_error(exc, proc, wait: float = 0):
     """A stream that cannot be read: gpg's own failure (wrong passphrase) is reported as such
-    rather than as a generic unreadable stream."""
-    if proc is not None and proc.poll() not in (None, 0):
-        return _gpg_error(proc, IntegrityError)
+    rather than as a generic unreadable stream.
+
+    On a slow machine gpg may not have exited yet when tarfile rejects the first bytes.
+    Waiting briefly at open time is what makes "wrong passphrase" deterministic instead of
+    a timing race between "Bad session key" and "not a gzip file".
+    """
+    if proc is not None:
+        if wait and proc.poll() is None:
+            try:
+                proc.wait(timeout=wait)
+            except subprocess.TimeoutExpired:
+                pass
+        if proc.poll() not in (None, 0):
+            return _gpg_error(proc, IntegrityError)
     return IntegrityError(f"archive illisible : {exc}")
 
 
@@ -511,7 +522,7 @@ def open_tar(path, passphrase=None, env=None):
         try:
             tar = tarfile.open(fileobj=hasher, mode="r|gz")
         except _STREAM_ERRORS as exc:
-            raise _stream_error(exc, proc) from None
+            raise _stream_error(exc, proc, wait=5) from None
         try:
             yield tar, proc, hasher
         finally:
