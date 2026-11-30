@@ -36,7 +36,7 @@ class ExitCodeContract(unittest.TestCase):
     def test_exit_codes_are_stable(self):
         # Why: scripts branch on these numbers; changing one silently breaks callers.
         self.assertEqual((cli.EXIT_OK, cli.EXIT_ERROR, cli.EXIT_INVALID, cli.EXIT_REFUSED,
-                          cli.EXIT_PASSPHRASE, cli.EXIT_INCOMPLETE), (0, 1, 2, 3, 4, 5))
+                          cli.EXIT_PASSPHRASE, cli.EXIT_INCOMPLETE, cli.EXIT_DIFF), (0, 1, 2, 3, 4, 5, 6))
 
 
 class CliSurfaceContract(unittest.TestCase):
@@ -44,11 +44,27 @@ class CliSurfaceContract(unittest.TestCase):
         # Why: removing or renaming a command/option is a breaking change.
         parser = cli.build_parser("en")
         sub = next(a for a in parser._actions if isinstance(a, __import__("argparse")._SubParsersAction))
-        self.assertEqual(set(sub.choices), {"list", "scan", "export", "verify", "import", "catalog"})
+        self.assertEqual(set(sub.choices), {"list", "scan", "export", "verify", "inspect", "diff",
+                                            "doctor", "import", "catalog"})
         for name, child in sub.choices.items():
             options = {o for a in child._actions for o in a.option_strings}
             self.assertIn("--help", options, name)
             self.assertIn("--lang", options, name)
+
+    def test_read_only_commands_expose_their_documented_options(self):
+        # Why: `inspect`, `diff` and `doctor` are the automation surface; a renamed flag
+        # breaks scripts that check a migration.
+        parser = cli.build_parser("en")
+        sub = next(a for a in parser._actions if isinstance(a, __import__("argparse")._SubParsersAction))
+        expected = {
+            "inspect": {"--files", "--harness", "--json", "--passphrase-file"},
+            "diff": {"--home", "--all", "--json", "--passphrase-file"},
+            "doctor": {"--home", "--out-dir", "--json"},
+            "export": {"--verify"},
+        }
+        for command, flags in expected.items():
+            options = {o for a in sub.choices[command]._actions for o in a.option_strings}
+            self.assertTrue(flags <= options, f"{command} lost {flags - options}")
         catalog_actions = next(a for a in sub.choices["catalog"]._actions
                                if isinstance(a, __import__("argparse")._SubParsersAction))
         self.assertEqual(set(catalog_actions.choices), {"list", "add", "remove", "path"})

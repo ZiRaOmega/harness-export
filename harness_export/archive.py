@@ -240,6 +240,17 @@ def _open_stream(path, passphrase, env=None):
             _close_stderr(proc)
 
 
+def is_encrypted(path) -> bool:
+    """True when the file starts like an OpenPGP stream, False for gzip or anything else.
+
+    Lets `diff` decide whether a second archive needs its own passphrase, without
+    guessing from the file name.
+    """
+    with open(path, "rb") as probe:
+        magic = probe.read(2)
+    return magic != GZIP_MAGIC and bool(magic) and magic[0] & 0x80 == 0x80
+
+
 # ---- write ---------------------------------------------------------------------------------------
 
 class _Vanished(Exception):

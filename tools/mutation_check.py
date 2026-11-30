@@ -50,6 +50,20 @@ MUTATIONS = [
         "    return\n",
         ["tests.test_safety.SafetyTest.test_import_backs_up_every_replaced_file_before_writing"],
     ),
+    (
+        "changement de droits ignoré par diff",
+        "harness_export/compare.py",
+        '            elif int(item.get("mode") or 0) != _mode(target):\n',
+        "            elif False:\n",
+        ["tests.test_inspect_diff.DiffHomeTest.test_permission_only_change_is_reported_as_droits"],
+    ),
+    (
+        "export --verify silencieusement ignoré",
+        "harness_export/cli.py",
+        "    if args.verify:\n",
+        "    if False:\n",
+        ["tests.test_inspect_diff.ExportVerifyTest.test_a_good_archive_is_read_back_and_checked"],
+    ),
 ]
 
 

@@ -6,6 +6,31 @@ implemented behaviour only; planned work is not listed as available.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-11-30
+
+### Added
+
+- `inspect ARCHIVE` shows what is inside a backup without restoring it: the
+  source, profile, per-harness and per-category sizes, warnings, excluded items,
+  git checkouts, and with `--files` every path (including symlink targets).
+  `--json` makes it scriptable; `--harness ID` narrows it.
+- `diff A B` compares two archives by their manifests, and `diff ARCHIVE --home
+  DIR` proves that a machine matches a backup byte-for-byte (size, SHA-256,
+  permissions, symlink targets). Live SQLite databases are reported as "not
+  compared" rather than guessed. Exit code 6 means "differences found", so it
+  works as a post-migration gate.
+- `doctor` is an offline preflight: Python version, GnuPG (presence and version),
+  HOME permissions, catalog validity, output directory, free space and open-file
+  detection. Exit 1 when a required check fails.
+- `export --verify` reads the archive back after writing it and checks every
+  member plus the archive digest. Opt-in because it doubles export time.
+
+### Changed
+
+- 217 tests (unit, functional, safety, subprocess end-to-end, non-regression).
+  New unit and functional modules cover the comparison engine and the read-only
+  commands; the CLI contract test now pins their options and exit code 6.
+
 ## [1.0.2] - 2026-11-30
 
 ### Added

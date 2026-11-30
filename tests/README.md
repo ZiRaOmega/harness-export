@@ -7,8 +7,10 @@ network, and never needs a credential.
 | Layer | File | What it answers |
 |---|---|---|
 | Unit | `test_units.py` | Does one function behave on its edge cases (formatting, passphrase sources, SQLite snapshots, catalog validation, `/proc` parsing)? |
+| Unit | `test_compare.py` | Does the comparison engine separate added/removed/modified/identical, and name the reason (type, link, size, content, permissions)? |
 | Unit, existing modules | `test_archive.py`, `test_scan.py`, `test_restore.py`, `test_usercatalog.py`, `test_portability.py`, `test_hardening.py` | Do the building blocks keep their historical contracts? |
 | Functional CLI | `test_cli.py` | Do the commands, options and exit codes still do what the documentation says? |
+| Functional CLI | `test_inspect_diff.py` | Do `inspect`, `diff`, `doctor` and `export --verify` report what they claim, on text and JSON, including encrypted archives and a real subprocess? |
 | Safety | `test_safety.py` | Can an incomplete export, a restore, an external path or a missing `gpg` destroy or leak data? |
 | End-to-end | `test_e2e.py` | Does the real program, started in a subprocess on an isolated HOME, complete scan → export → verify → import, including the interactive menu in a real PTY? |
 | Non-regression contracts | `test_contract.py` | Are the public interfaces still stable (exit codes, command surface, catalog shape, manifest format, generated `CATALOG.md`, packaging metadata)? |
@@ -17,7 +19,7 @@ network, and never needs a credential.
 ## Run
 
 ```bash
-python3 -m unittest discover -s tests -t .        # whole suite (~12 s, 180 tests)
+python3 -m unittest discover -s tests -t .        # whole suite (~14 s, 217 tests)
 python3 -m unittest tests.test_e2e -v             # one layer
 python3 -m unittest tests.test_units.CliRenderingTest.test_git_state_covers_clean_dirty_and_unknown
 ruff check .
@@ -38,9 +40,9 @@ Coverage does not see subprocesses, so `__main__.py` is covered by
 ## Prove the tests can fail
 
 A green suite proves nothing if the tests cannot detect a regression. The mutation
-check breaks five behaviours on purpose (explicit HOME, portability warning, exit
-code, archive sniffing, restore backup), runs the relevant tests, expects red, and
-restores every file:
+check breaks seven behaviours on purpose (explicit HOME, portability warning, exit
+code, archive sniffing, restore backup, permission comparison, `export --verify`),
+runs the relevant tests, expects red, and restores every file:
 
 ```bash
 python3 tools/mutation_check.py     # prints MUTATIONS_DETECTED and exits 0

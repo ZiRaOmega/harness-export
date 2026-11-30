@@ -1,4 +1,4 @@
-"""harness-export, en français. Deux commandes suffisent : `export` puis `import`."""
+"""harness-export : sauvegarde, inspection, comparaison et restauration des configurations d'agents IA."""
 from __future__ import annotations
 
 import argparse
@@ -10,11 +10,12 @@ import sys
 import time
 from pathlib import Path
 
-from . import archive, catalog, restore, usercatalog
+from . import archive, catalog, compare, doctor, restore, usercatalog
 from . import __version__ as TOOL_VERSION
 from .scan import scan_home
 
 EXIT_OK, EXIT_ERROR, EXIT_INVALID, EXIT_REFUSED, EXIT_PASSPHRASE, EXIT_INCOMPLETE = 0, 1, 2, 3, 4, 5
+EXIT_DIFF = 6                       # `diff` found differences (0 would mean identical)
 _LOST = {"FILE_VANISHED": "disparu pendant l'export", "FILE_UNREADABLE": "illisible (droits de lecture)"}
 ENCRYPTED_SUFFIX = ".tar.gz.gpg"
 
@@ -45,11 +46,15 @@ _TEXT = {
             "  harness-export export --dry-run             # preview without writing anything\n"
             "  harness-export export                       # encrypted backup; prompts for a passphrase\n"
             "  harness-export verify ARCHIVE --passphrase-file passphrase.txt\n"
+            "  harness-export inspect ARCHIVE --files      # what is inside, without restoring\n"
+            "  harness-export diff OLD.tar.gz NEW.tar.gz   # what changed between two backups\n"
+            "  harness-export diff ARCHIVE --home ~         # does this machine match the archive?\n"
             "  harness-export import ARCHIVE --dry-run     # preview the restore plan\n"
             "  harness-export import ARCHIVE               # restore; existing files are backed up first\n"
+            "  harness-export doctor                       # can this machine export and restore?\n"
             "  harness-export --lang fr                    # choose French for this run\n\n"
             "Exit codes: 0 OK · 1 usage error · 2 invalid archive · 3 restore refused · "
-            "4 wrong passphrase · 5 incomplete export"
+            "4 wrong passphrase · 5 incomplete export · 6 differences found"
         ),
         "help_help": "show this help message and exit",
         "version_help": "show the version number",
@@ -71,6 +76,18 @@ _TEXT = {
         "out_help": "archive file to create",
         "dry_run_export_help": "show what would be exported without writing anything",
         "verify_help": "verify an archive (archive SHA-256 and every file)",
+        "verify_after_help": "verify the archive just written (reads it back; slower)",
+        "inspect_help": "show an archive's contents without extracting it",
+        "inspect_description": "Read the archive manifest and print the inventory: harnesses, sizes, warnings, and optionally every file.",
+        "files_help": "list every file in the archive",
+        "harness_filter_help": "only this harness id",
+        "diff_help": "compare two archives, or an archive with this HOME",
+        "diff_description": "Archive vs archive compares manifests (both encrypted archives must share the same passphrase). Archive vs HOME hashes the files on this machine. Read-only, never writes.",
+        "diff_home_help": "compare the archive with this HOME instead of a second archive",
+        "all_help": "show every difference (default: first 20 per category)",
+        "doctor_help": "check that this machine can export and restore",
+        "doctor_description": "Offline preflight: Python, gpg, HOME permissions, catalog, disk space, open-file detection.",
+        "doctor_out_help": "directory where archives will be written (default: HOME)",
         "import_help": "restore an archive into this HOME (existing files are backed up)",
         "yes_help": "do not ask for confirmation before replacing files",
         "force_help": "overwrite files even if an agent is using them",
@@ -122,11 +139,15 @@ _TEXT = {
             "  harness-export export --dry-run             # aperçu sans rien écrire\n"
             "  harness-export export                       # sauvegarde chiffrée ; passphrase demandée\n"
             "  harness-export verify ARCHIVE --passphrase-file passphrase.txt\n"
+            "  harness-export inspect ARCHIVE --files      # contenu de l'archive, sans restaurer\n"
+            "  harness-export diff ANCIENNE.tar.gz NOUVELLE.tar.gz   # ce qui a changé entre deux sauvegardes\n"
+            "  harness-export diff ARCHIVE --home ~        # cette machine correspond-elle à l'archive ?\n"
             "  harness-export import ARCHIVE --dry-run     # aperçu du plan de restauration\n"
             "  harness-export import ARCHIVE               # restaure ; l'existant est sauvegardé avant\n"
+            "  harness-export doctor                       # cette machine peut-elle exporter et restaurer ?\n"
             "  harness-export --lang en                    # choisir l'anglais pour cette exécution\n\n"
             "Codes de sortie : 0 OK · 1 erreur de syntaxe · 2 archive invalide · 3 restauration refusée · "
-            "4 passphrase erronée · 5 export incomplet"
+            "4 passphrase erronée · 5 export incomplet · 6 différences trouvées"
         ),
         "help_help": "afficher cette aide",
         "version_help": "afficher le numéro de version",
@@ -148,6 +169,18 @@ _TEXT = {
         "out_help": "fichier d'archive à créer",
         "dry_run_export_help": "montrer ce qui serait exporté sans rien écrire",
         "verify_help": "vérifier une archive (SHA-256 de l'archive et de chaque fichier)",
+        "verify_after_help": "vérifier l'archive qui vient d'être écrite (relit tout ; plus lent)",
+        "inspect_help": "afficher le contenu d'une archive sans la restaurer",
+        "inspect_description": "Lit le manifeste et affiche l'inventaire : harness, tailles, avertissements, et éventuellement chaque fichier.",
+        "files_help": "lister chaque fichier de l'archive",
+        "harness_filter_help": "limiter à cet identifiant de harness",
+        "diff_help": "comparer deux archives, ou une archive avec ce HOME",
+        "diff_description": "Archive contre archive : compare les manifestes (les deux archives chiffrées doivent partager la même passphrase). Archive contre HOME : hache les fichiers de cette machine. Lecture seule, n'écrit rien.",
+        "diff_home_help": "comparer l'archive avec ce HOME au lieu d'une seconde archive",
+        "all_help": "afficher toutes les différences (défaut : 20 par catégorie)",
+        "doctor_help": "vérifier que cette machine peut exporter et restaurer",
+        "doctor_description": "Préflight hors ligne : Python, gpg, droits de HOME, catalogue, espace disque, détection des fichiers ouverts.",
+        "doctor_out_help": "dossier où les archives seront écrites (défaut : HOME)",
         "import_help": "restaurer une archive dans ce HOME (l'existant est sauvegardé)",
         "yes_help": "ne pas demander confirmation avant de remplacer des fichiers",
         "force_help": "écraser même les fichiers utilisés par un agent",
@@ -497,6 +530,17 @@ def cmd_export(args) -> int:
         dirty = [r for r in m.git_repos if r.get("dirty")]
         print(f"  dépôts git non exportés : {len(m.git_repos)} (commit conservé dans le manifeste"
               + (f", dont {len(dirty)} MODIFIÉS sur cette machine — travail non transféré" if dirty else "") + ")")
+    if args.verify:
+        print("vérification complète de l'archive écrite (relecture)…")
+        try:
+            v = archive.verify_archive(r.path, pw, expected_sha256=r.sha256)
+        except archive.ArchiveError as exc:
+            print(f"archive INVALIDE : {exc}")
+            return EXIT_INVALID
+        if not v.ok:
+            print(f"archive INVALIDE : {v.error or ''}")
+            return EXIT_INVALID
+        print(f"  vérifiée : {v.checked} éléments, SHA-256 conforme")
     if _print_lost(m, "n'ont pas pu être pris — ils changeaient"):
         print("  → relancez l'export pour les emporter (code de sortie 5 : export incomplet).")
         return EXIT_INCOMPLETE
@@ -644,13 +688,14 @@ def cmd_import(args) -> int:
     return EXIT_OK if not rep.errors else EXIT_ERROR
 
 
-def _passphrase_for_archive(args):
+def _passphrase_for_archive(args, path=None):
     """Plain gzip archives need no passphrase: sniff the magic bytes before asking."""
+    path = path or args.archive
     if args.passphrase_file:
         return Path(args.passphrase_file).read_text(encoding="utf-8").splitlines()[0]
     if args.passphrase_fd is not None:
         return os.read(args.passphrase_fd, 4096).decode().splitlines()[0]
-    with open(args.archive, "rb") as f:
+    with open(path, "rb") as f:
         if f.read(2) == archive.GZIP_MAGIC:
             return None
     if not (sys.stdin.isatty() or args.assume_tty):
@@ -662,6 +707,192 @@ def _passphrase_for_archive(args):
 def _sidecar(path):
     side = Path(str(path) + ".sha256")
     return side.read_text().split()[0] if side.exists() else None
+
+
+# ---- inspect / diff / doctor --------------------------------------------------------------------
+
+def _pw_for(args, path):
+    """(passphrase or None, exit code or None). Plaintext archives never ask."""
+    if not archive.is_encrypted(path):
+        return None, None
+    try:
+        return _passphrase_for_archive(args, path), None
+    except archive.ArchiveError as exc:
+        print(f"erreur : {exc}")
+        return None, EXIT_ERROR
+
+
+def _load_manifest_report(path, pw):
+    try:
+        return archive.read_manifest(path, pw), None
+    except archive.WrongPassphrase as exc:
+        print(f"passphrase erronée pour {path} : {exc}")
+        return None, EXIT_PASSPHRASE
+    except archive.IntegrityError as exc:
+        print(f"archive INVALIDE ({path}) : {exc}")
+        return None, EXIT_INVALID
+    except archive.ArchiveError as exc:
+        print(f"erreur ({path}) : {exc}")
+        return None, EXIT_ERROR
+
+
+def cmd_inspect(args) -> int:
+    pw, code = _pw_for(args, args.archive)
+    if code is not None:
+        return code
+    m, code = _load_manifest_report(args.archive, pw)
+    if code is not None:
+        return code
+    assert m is not None
+    items = m.items
+    if args.harness:
+        items = [i for i in items if i.get("harness") == args.harness]
+        if not items:
+            print(f"aucun fichier du harness « {args.harness} » dans cette archive.")
+            return EXIT_ERROR
+    if args.json:
+        data = {"created": m.created, "tool_version": m.tool_version, "profile": m.profile,
+                "encrypted": m.encrypted, "source_home": m.source_home, "source_user": m.source_user,
+                "counts": m.counts, "warnings": m.warnings, "git_repos": m.git_repos,
+                "excluded": m.excluded, "empty_dirs": m.empty_dirs}
+        if args.files or args.harness:
+            data["items"] = items
+        print(json.dumps(data, ensure_ascii=False, indent=1))
+        return EXIT_OK
+    print(f"archive {'chiffrée' if m.encrypted else 'en clair'} du {m.created} "
+          f"(harness-export {m.tool_version}), profil {m.profile}")
+    print(f"HOME d'origine : {m.source_home} (utilisateur {m.source_user})")
+    print(f"{m.counts.get('files', 0)} fichiers, {human(m.counts.get('bytes', 0))}, "
+          f"{len(m.counts.get('by_harness', {}))} harness, {m.counts.get('links', 0)} liens, "
+          f"{m.counts.get('empty_dirs', 0)} dossiers vides")
+    sizes, counts = {}, {}
+    for i in m.items:
+        if i.get("kind") != "file":
+            continue
+        hid = i.get("harness", "?")
+        sizes[hid] = sizes.get(hid, 0) + int(i.get("size") or 0)
+        counts[hid] = counts.get(hid, 0) + 1
+    if counts:
+        print("par harness :")
+        for hid, n in sorted(counts.items(), key=lambda kv: -sizes.get(kv[0], 0)):
+            print(f"  {hid:<26} {n:>6} fichiers  {human(sizes.get(hid, 0)):>10}")
+    if m.counts.get("by_category"):
+        print("par catégorie : " + ", ".join(
+            f"{k} {human(v)}" for k, v in sorted(m.counts["by_category"].items(), key=lambda kv: -kv[1])))
+    if m.warnings:
+        codes = {}
+        for w in m.warnings:
+            key = w.get("code", "?")
+            codes[key] = codes.get(key, 0) + 1
+        print("avertissements : " + ", ".join(f"{k} ×{v}" for k, v in sorted(codes.items())))
+        _print_lost(m, "n'ont pas pu être pris — ils changeaient")
+    if m.excluded:
+        print(f"exclus : {len(m.excluded)} élément(s) (raison dans le manifeste)")
+    if m.git_repos:
+        _print_git_repos(m.git_repos, "dépôts git non exportés")
+    if args.files:
+        print(f"fichiers ({len(items)}) :")
+        for i in items:
+            if i.get("kind") == "link":
+                print(f"  {i['path']} -> {i.get('link_target')}")
+            else:
+                print(f"  {i['path']}  ({human(int(i.get('size') or 0))})")
+    return EXIT_OK
+
+
+_DIFF_REASONS = {"type": "type", "lien": "cible du lien", "taille": "taille",
+                 "contenu": "contenu", "droits": "droits"}
+
+
+def _show_changes(title, changes, prefix, show_all: bool):
+    if not changes:
+        return
+    print(f"  {title} ({len(changes)}) :")
+    shown = changes if show_all else changes[:20]
+    for c in shown:
+        reason = f"  [{_DIFF_REASONS.get(c.reason, c.reason)}]" if c.reason else ""
+        size = "" if c.kind == "link" else f"  ({human(c.size)})"
+        print(f"    {prefix} {c.path}{reason}{size}")
+    if len(changes) > len(shown):
+        print(f"    … et {len(changes) - len(shown)} autres (--all pour tout afficher)")
+
+
+def cmd_diff(args) -> int:
+    if not args.right and not args.home:
+        print("diff : indiquez une seconde archive, ou --home DOSSIER.")
+        return EXIT_ERROR
+    if args.right and args.home:
+        print("diff : une seule cible à la fois (seconde archive ou --home DOSSIER).")
+        return EXIT_ERROR
+    if args.home and not Path(args.home).is_dir():
+        print(f"diff : {args.home} n'est pas un dossier.")
+        return EXIT_ERROR
+    pw_left, code = _pw_for(args, args.left)
+    if code is not None:
+        return code
+    left, code = _load_manifest_report(args.left, pw_left)
+    if code is not None:
+        return code
+    assert left is not None
+    if args.home:
+        cmp = compare.compare_to_home(left, args.home, label=args.home, ollama_models=args.ollama_models)
+    else:
+        pw_right = pw_left if archive.is_encrypted(args.right) else None
+        if archive.is_encrypted(args.right) and pw_right is None:
+            pw_right, code = _pw_for(args, args.right)
+            if code is not None:
+                return code
+        right, code = _load_manifest_report(args.right, pw_right)
+        if code is not None:
+            return code
+        assert right is not None
+        cmp = compare.compare_manifests(left, right, args.left, args.right)
+    if args.json:
+        print(json.dumps(cmp.as_dict(), ensure_ascii=False, indent=1))
+        return EXIT_DIFF if cmp.changes else EXIT_OK
+    if cmp.mode == "home":
+        print(f"archive du {left.created} → {cmp.right}")
+        print(f"  {len(cmp.removed)} absent(s) de cette machine, {len(cmp.modified)} différent(s), "
+              f"{cmp.identical} identique(s), {len(cmp.skipped)} non comparé(s)")
+        _show_changes("absents de cette machine", cmp.removed, "-", args.all)
+        _show_changes("différents", cmp.modified, "~", args.all)
+    else:
+        print(f"{cmp.left} → {cmp.right}")
+        print(f"  {len(cmp.added)} seulement dans la seconde, {len(cmp.removed)} seulement dans la première, "
+              f"{len(cmp.modified)} modifié(s), {cmp.identical} identique(s)")
+        _show_changes("seulement dans la seconde", cmp.added, "+", args.all)
+        _show_changes("seulement dans la première", cmp.removed, "-", args.all)
+        _show_changes("modifiés", cmp.modified, "~", args.all)
+    if cmp.skipped:
+        print(f"  non comparés ({len(cmp.skipped)}) :")
+        for s in cmp.skipped[:5]:
+            print(f"    ? {s['path']} ({s['reason']})")
+        if len(cmp.skipped) > 5:
+            print(f"    … et {len(cmp.skipped) - 5} autres")
+    if not cmp.changes:
+        print("aucune différence : " + ("cette machine correspond à l'archive." if cmp.mode == "home"
+                                         else "les deux inventaires sont identiques."))
+    elif cmp.mode == "home":
+        print("→ pour aligner cette machine : harness-export import ARCHIVE --dry-run (puis sans --dry-run).")
+    return EXIT_DIFF if cmp.changes else EXIT_OK
+
+
+_CHECK_MARKS = {"ok": "[OK]", "warn": "[AVERTISSEMENT]", "error": "[ERREUR]"}
+
+
+def cmd_doctor(args) -> int:
+    checks = doctor.run(args.home, args.out_dir)
+    errors = [c for c in checks if c.status == "error"]
+    warns = [c for c in checks if c.status == "warn"]
+    if args.json:
+        print(json.dumps({"version": TOOL_VERSION, "ok": not errors,
+                          "checks": [c.as_dict() for c in checks]}, ensure_ascii=False, indent=1))
+    else:
+        print(f"harness-export {TOOL_VERSION} — diagnostic de l'environnement")
+        for c in checks:
+            print(f"{_CHECK_MARKS[c.status]} {c.name} : {c.detail}")
+        print(f"{len(errors)} erreur(s), {len(warns)} avertissement(s)")
+    return EXIT_OK if not errors else EXIT_ERROR
 
 
 # ---- parser -------------------------------------------------------------------------------------
@@ -727,7 +958,7 @@ def build_parser(language=None) -> argparse.ArgumentParser:
                    version=f"harness-export {TOOL_VERSION}")
     p.add_argument("--lang", choices=("en", "fr"), default=argparse.SUPPRESS, help=t("language_help"))
     sub = p.add_subparsers(dest="command", required=True, title=t("commands"),
-                           metavar="{list,scan,export,verify,import,catalog}")
+                           metavar="{list,scan,export,verify,inspect,diff,doctor,import,catalog}")
 
     def language_option(sp):
         sp.add_argument("--lang", choices=("en", "fr"), default=argparse.SUPPRESS, help=t("language_help"))
@@ -768,6 +999,7 @@ def build_parser(language=None) -> argparse.ArgumentParser:
     c.add_argument("--out", metavar=mv("FICHIER", "FILE"), default=f"harness-export-{time.strftime('%Y-%m-%d')}.tar.gz",
                    help=t("out_help"))
     c.add_argument("--dry-run", action="store_true", help=t("dry_run_export_help"))
+    c.add_argument("--verify", action="store_true", help=t("verify_after_help"))
     passphrase(c, plaintext=True)
     c.set_defaults(func=cmd_export)
 
@@ -775,6 +1007,30 @@ def build_parser(language=None) -> argparse.ArgumentParser:
     c.add_argument("archive")
     passphrase(c)
     c.set_defaults(func=cmd_verify)
+
+    c = _sub_parser(sub, "inspect", language, help=t("inspect_help"), description=t("inspect_description"))
+    c.add_argument("archive")
+    c.add_argument("--files", action="store_true", help=t("files_help"))
+    c.add_argument("--harness", metavar="ID", help=t("harness_filter_help"))
+    c.add_argument("--json", action="store_true", help=t("json_help"))
+    passphrase(c)
+    c.set_defaults(func=cmd_inspect)
+
+    c = _sub_parser(sub, "diff", language, help=t("diff_help"), description=t("diff_description"))
+    c.add_argument("left", metavar="ARCHIVE")
+    c.add_argument("right", nargs="?", metavar="ARCHIVE2")
+    c.add_argument("--home", metavar="DIR", help=t("diff_home_help"))
+    common(c, home=False)
+    c.add_argument("--all", action="store_true", help=t("all_help"))
+    c.add_argument("--json", action="store_true", help=t("json_help"))
+    passphrase(c)
+    c.set_defaults(func=cmd_diff)
+
+    c = _sub_parser(sub, "doctor", language, help=t("doctor_help"), description=t("doctor_description"))
+    c.add_argument("--home", default=str(Path.home()), help=t("home_help"))
+    c.add_argument("--out-dir", metavar="DIR", help=t("doctor_out_help"))
+    c.add_argument("--json", action="store_true", help=t("json_help"))
+    c.set_defaults(func=cmd_doctor)
 
     c = _sub_parser(sub, "import", language, help=t("import_help"))
     c.add_argument("archive")

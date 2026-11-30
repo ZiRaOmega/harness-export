@@ -15,7 +15,7 @@ pas un convertisseur entre harness.
 - Python ≥ 3.10, **aucune dépendance Python** (bibliothèque standard uniquement).
 - Un exécutable externe : `gpg` (GnuPG) pour le chiffrement.
 - 81 harness et 112 emplacements connus d'origine — voir [CATALOG.md](CATALOG.md).
-- 180 tests (unitaires, fonctionnels, bout en bout, sécurité, non-régression), aucun accès réseau à l'exécution.
+- 217 tests (unitaires, fonctionnels, bout en bout, sécurité, non-régression), aucun accès réseau à l'exécution.
 
 ## Installation
 
@@ -102,6 +102,9 @@ notée dans le changelog.
 | `scan` | inventaire en lecture seule : inclus, exclus, et la raison |
 | `export` | crée l'archive (`.tar.gz.gpg` par défaut) et son `.sha256` |
 | `verify` | vérifie l'empreinte de l'archive et chaque membre via le manifeste |
+| `inspect` | inventaire de l'archive : harness, tailles, avertissements, liste des fichiers (`--files`) |
+| `diff` | compare deux archives, ou une archive avec cette machine (`--home`) ; sortie 6 si différences |
+| `doctor` | préflight hors ligne : GnuPG, droits de HOME, catalogue, espace disque, fichiers ouverts |
 | `import` | restaure dans `$HOME`, avec plan, confirmation et sauvegardes |
 | `catalog` | déclare vos propres harness (`list`, `add`, `remove`, `path`) |
 
@@ -115,6 +118,44 @@ Codes de sortie stables, utilisables en script :
 | 3 | restauration refusée (garde-fou) |
 | 4 | mauvaise passphrase |
 | 5 | export incomplet (fichier disparu ou illisible) |
+| 6 | `diff` a trouvé des différences |
+
+## Voir dedans, comparer, vérifier la machine
+
+Trois commandes en lecture seule répondent aux questions d'une migration :
+
+```bash
+harness-export inspect sauvegarde.tar.gz --files        # inventaire, sans extraction
+harness-export inspect sauvegarde.tar.gz --harness claude-code --json
+harness-export diff ancienne.tar.gz nouvelle.tar.gz     # ce qui a changé entre deux sauvegardes
+harness-export diff sauvegarde.tar.gz --home ~          # cette machine correspond-elle à l'archive ?
+harness-export doctor                                   # cette machine peut-elle exporter et restaurer ?
+```
+
+`diff` hache les fichiers de cette machine quand il compare une archive à un HOME :
+il prouve que chaque fichier de configuration est arrivé octet pour octet. Les
+bases SQLite vivantes sont signalées « non comparées » : l'archive contient un
+instantané cohérent, et hacher une base pendant qu'un agent écrit dedans
+différerait toujours. `diff` sort en 6 dès qu'il trouve une différence (0 si tout
+est identique), ce qui en fait un garde-fou de fin de migration :
+
+Sur une archive chiffrée, le manifeste est le dernier membre : `inspect` et `diff`
+déchiffrent donc tout le flux (comme `verify`, mais sans hacher chaque membre).
+
+```bash
+harness-export import sauvegarde.tar.gz.gpg --yes --passphrase-file ~/.backup-pass
+harness-export diff sauvegarde.tar.gz.gpg --home ~ --passphrase-file ~/.backup-pass \
+  && echo "migration vérifiée"
+```
+
+`doctor` est hors ligne et en lecture seule : version de Python, GnuPG, droits de
+HOME, validité du catalogue, espace disque, détection des fichiers ouverts. Il
+sort en 1 si un contrôle requis échoue, pour qu'une tâche cron s'arrête avant
+d'écrire une archive inutile.
+
+`export --verify` relit l'archive une fois écrite et vérifie chaque membre ainsi
+que l'empreinte. Cela double le temps d'export ; à réserver aux sauvegardes
+automatiques.
 
 ## Profils
 
@@ -211,12 +252,16 @@ deux canaux distincts. Ne commitez jamais ni l'une ni l'autre.
   disparaît est signalé et le code de sortie vaut 5.
 - La détection des fichiers utilisés repose sur `/proc` : Linux uniquement. Sur
   macOS le plan fonctionne mais ne peut pas avertir : arrêtez vos agents avant.
-- Pas de conversion entre harness, pas de synchronisation continue.
+- `diff` compare l'inventaire de l'archive : les fichiers présents uniquement sur
+  cette machine ne sont pas listés. Les bases SQLite vivantes sont « non comparées ».
+- Deux archives chiffrées comparées dans un même `diff` doivent partager la même
+  passphrase.
+- Aucune conversion entre harness et aucune synchronisation continue.
 
 ## Développement
 
 ```bash
-python3 -m unittest discover -s tests -t .    # 180 tests, HOME temporaires isolés
+python3 -m unittest discover -s tests -t .    # 217 tests, HOME temporaires isolés
 ruff check .
 python3 -m build && python3 -m twine check dist/*
 ```
@@ -227,9 +272,12 @@ non-régression et régressions de bugs passés. Deux garde-fous supplémentaire
 
 ```bash
 python3 -m coverage run --branch --source=harness_export -m unittest discover -s tests -t .
-python3 -m coverage report --omit='harness_export/catalog_data.py'   # actuel : 88 % de branches
-python3 tools/mutation_check.py    # casse cinq comportements, attend le rouge, restaure
+python3 -m coverage report --omit='harness_export/catalog_data.py'   # actuel : 87 % de branches
+python3 tools/mutation_check.py    # casse sept comportements, attend le rouge, restaure
 ```
+
+Les compromis de conception et les fonctionnalités volontairement reportées sont
+consignés dans [ROADMAP.md](ROADMAP.md).
 
 Arborescence :
 

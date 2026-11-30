@@ -13,7 +13,7 @@ between harnesses.
 - Python ≥ 3.10, **no Python dependencies** (standard library only).
 - One external executable: `gpg` (GnuPG) for encryption.
 - 81 harnesses and 112 locations known out of the box — see [CATALOG.md](CATALOG.md).
-- 180 tests (unit, functional, end-to-end, safety, non-regression), no network access at runtime.
+- 217 tests (unit, functional, end-to-end, safety, non-regression), no network access at runtime.
 
 ## Why another backup tool
 
@@ -130,6 +130,9 @@ tracked in the changelog.
 | `scan` | read-only inventory: included, excluded, and the reason for each |
 | `export` | create the archive (`.tar.gz.gpg` by default) and its `.sha256` |
 | `verify` | check the archive digest and every member against the manifest |
+| `inspect` | archive inventory: harnesses, sizes, warnings, file list (`--files`) |
+| `diff` | compare two archives, or an archive with this machine (`--home`); exit 6 on differences |
+| `doctor` | offline preflight: GnuPG, HOME permissions, catalog, disk space, open files |
 | `import` | restore into `$HOME`, with plan, confirmation and backups |
 | `catalog` | declare your own harnesses (`list`, `add`, `remove`, `path`) |
 
@@ -143,6 +146,44 @@ Exit codes are stable and scriptable:
 | 3 | restore refused (safety check) |
 | 4 | wrong passphrase |
 | 5 | export incomplete (a file vanished or could not be read) |
+| 6 | `diff` found differences |
+
+## See inside, compare, preflight
+
+Three read-only commands answer the questions a migration raises:
+
+```bash
+harness-export inspect backup.tar.gz --files        # inventory, no extraction
+harness-export inspect backup.tar.gz --harness claude-code --json
+harness-export diff old.tar.gz new.tar.gz           # what changed between two backups
+harness-export diff backup.tar.gz --home ~          # does this machine match the archive?
+harness-export doctor                               # can this machine export and restore?
+```
+
+`diff` hashes the files on this machine when comparing an archive with a HOME, so
+it proves that every configuration file arrived byte-for-byte. Live SQLite
+databases are listed as "not compared": the archive holds a consistent snapshot,
+and hashing a database while an agent writes it would always differ. `diff` exits
+6 when it finds a difference (0 when identical), which makes it usable as a
+post-migration gate:
+
+On an encrypted archive the manifest is the last member, so `inspect` and `diff`
+decrypt the whole stream (like `verify`, but without hashing every member).
+
+```bash
+harness-export import backup.tar.gz.gpg --yes --passphrase-file ~/.backup-pass
+harness-export diff backup.tar.gz.gpg --home ~ --passphrase-file ~/.backup-pass \
+  && echo "migration verified"
+```
+
+`doctor` is offline and read-only: Python version, GnuPG, HOME permissions,
+catalog validity, disk space and open-file detection. It exits 1 if a required
+check fails, so a cron job can stop before writing an archive that would be
+useless.
+
+`export --verify` reads the archive back once it is written and checks every
+member and the archive digest. It doubles the export time; use it for unattended
+backups.
 
 ## Profiles
 
@@ -237,12 +278,15 @@ separate channels. Never commit either one.
   that vanishes is reported and the run exits 5.
 - `/proc`-based detection of files in use is Linux-only. On macOS the restore
   plan still works but cannot warn about open files: stop your agents first.
+- `diff` compares the archive's inventory: files that exist only on this machine
+  are not listed. Live SQLite databases are reported as "not compared".
+- Two encrypted archives compared in one `diff` must share the same passphrase.
 - No conversion between harnesses and no continuous synchronisation.
 
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests -t .    # 180 tests, isolated temporary HOMEs
+python3 -m unittest discover -s tests -t .    # 217 tests, isolated temporary HOMEs
 ruff check .
 python3 -m build && python3 -m twine check dist/*
 ```
@@ -253,9 +297,12 @@ contracts and past-bug regressions. Two extra gates are available:
 
 ```bash
 python3 -m coverage run --branch --source=harness_export -m unittest discover -s tests -t .
-python3 -m coverage report --omit='harness_export/catalog_data.py'   # current: 88 % branches
-python3 tools/mutation_check.py    # breaks five behaviours, expects red, restores
+python3 -m coverage report --omit='harness_export/catalog_data.py'   # current: 87 % branches
+python3 tools/mutation_check.py    # breaks seven behaviours, expects red, restores
 ```
+
+Design trade-offs and deliberately deferred features are recorded in
+[ROADMAP.md](ROADMAP.md).
 
 Layout:
 
@@ -264,6 +311,8 @@ Layout:
 - `harness_export/catalog.py` — catalog, classification rules, user catalog merge.
 - `harness_export/scan.py` — read-only inventory.
 - `harness_export/archive.py` — streaming tar + gpg, manifest, verification.
+- `harness_export/compare.py` — archive vs archive, archive vs HOME.
+- `harness_export/doctor.py` — offline preflight checks.
 - `harness_export/restore.py` — plan, safety checks, atomic apply.
 - `harness_export/cli.py` — command line, bilingual help/menu, exit codes.
 

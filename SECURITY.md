@@ -24,6 +24,14 @@ The `harness-export` runtime does not make network requests. The optional catalo
 regeneration tool (`tools/build_catalog.py`) fetches its public source data when
 a contributor runs it; that is separate from normal program operation.
 
+## Read-only commands
+
+`inspect`, `verify`, `diff` and `doctor` never write: they open the archive (and,
+for `diff --home`, the paths it names) for reading only. `diff --home` reads the
+paths listed in the archive, including entries added with `--include` outside
+HOME, so run it only against an archive you trust. It never follows a symlink to
+write anywhere.
+
 ## Reporting a vulnerability
 
 Please do not disclose suspected vulnerabilities in a public issue or other
