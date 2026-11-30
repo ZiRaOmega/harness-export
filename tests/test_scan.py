@@ -420,6 +420,8 @@ class CatalogTest(unittest.TestCase):
         self.assertNotIn("lock", catalog.PROFILE_CATEGORIES["everything"])
 
     def test_real_home_can_be_scanned_read_only(self):
+        if not (Path.home() / ".agents").is_dir():
+            self.skipTest("this HOME has no ~/.agents; the check targets a configured developer machine")
         r = scan_home(Path.home(), "core", only={"shared-skills"})
         self.assertEqual({i.harness for i in r.items}, {"shared-skills"})
         if len(r.items) < 50:
