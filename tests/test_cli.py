@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from harness_export import cli
+from harness_export import cli, liveness
 from harness_export import catalog as cat
 from tests.helpers import make_fake_home
 
@@ -353,6 +353,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("rien n'a été écrit", out)
         self.assertEqual(list(target.iterdir()), [])
 
+    @unittest.skipUnless(liveness.available(), "needs /proc to detect files held open")
     def test_import_refuses_files_in_use_exit_3_then_forces(self):
         arc = self.tmp / "plain.tar.gz"
         target = self.fresh("target-open")

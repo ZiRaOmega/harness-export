@@ -35,7 +35,9 @@ class UserCatalogTest(unittest.TestCase):
         # Side effects: reads only supplied environment values; creates no files.
         # Why: isolated catalogs must never leak across users or touch the real HOME.
         env = {"XDG_CONFIG_HOME": str(self.tmp / "xdg")}
-        self.assertEqual(usercatalog.config_path(home=self.home, environ=env),
+        # An explicit HOME is authoritative: ambient XDG settings must not redirect it.
+        self.assertEqual(usercatalog.config_path(home=self.home, environ=env), self.path)
+        self.assertEqual(usercatalog.config_path(environ=dict(env, HOME=str(self.home))),
                          self.tmp / "xdg" / "harness-export" / "harnesses.json")
         self.assertEqual(usercatalog.config_path(home=self.home, environ={}), self.path)
         explicit = self.tmp / "explicit.json"

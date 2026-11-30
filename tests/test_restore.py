@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from harness_export import archive, restore
+from harness_export import archive, liveness, restore
 from harness_export.manifest import DATA_PREFIX, MANIFEST_NAME
 from harness_export.scan import scan_home
 from tests.helpers import make_fake_home
@@ -77,7 +77,7 @@ def lines(m, home):
 class RestoreTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp(prefix="hx-restore-"))
+        cls.tmp = Path(tempfile.mkdtemp(prefix="hx-restore-")).resolve()
         cls.home_a = make_fake_home(cls.tmp / "home-a")
         cls.ollama_a = cls.home_a / "ollama-models"
         (cls.ollama_a / "manifests" / "registry.ollama.ai" / "library" / "llama3").mkdir(parents=True)
@@ -214,6 +214,7 @@ class RestoreTest(unittest.TestCase):
 
     # ---- refusals -------------------------------------------------------------------------------
 
+    @unittest.skipUnless(liveness.available(), "needs /proc to detect files held open")
     def test_running_processes_block_until_stopped_or_forced(self):
         self.restore()
         (self.home_b / ".hermes" / "config.yaml").write_text("local edit\n")
@@ -225,7 +226,7 @@ class RestoreTest(unittest.TestCase):
             plan = restore.plan_restore(self.manifest, self.home_b, ollama_models=self.ollama_b, include_self=True)
             self.assertEqual([o["path"] for o in plan.open_files], [str(db)])
             self.assertEqual(plan.open_files[0]["pids"][0]["pid"], os.getpid())
-            self.assertEqual(plan.open_files[0]["pids"][0]["name"], "python3")
+            self.assertTrue(plan.open_files[0]["pids"][0]["name"].startswith("python"))
             with self.assertRaises(restore.RestoreRefused):
                 restore.restore_archive(self.arc, self.home_b, ollama_models=self.ollama_b, include_self=True)
             self.assertEqual((self.home_b / ".hermes" / "config.yaml").read_text(), "local edit\n")

@@ -34,12 +34,20 @@ def _expand_path(value, home: Path) -> Path:
 
 
 def config_path(home=None, environ=None) -> Path:
-    """Return the catalog path, honoring explicit and XDG paths before the HOME default."""
+    """Return the catalog path.
+
+    An explicit ``HARNESS_EXPORT_CONFIG`` always wins. Otherwise an explicitly
+    supplied ``home`` is authoritative (tests, tools, ``--home``), so the ambient
+    ``XDG_CONFIG_HOME`` can never redirect a scan of another tree. ``XDG_CONFIG_HOME``
+    only applies when the real user's HOME is used.
+    """
     env = os.environ if environ is None else environ
     base_home = _home_path(home, env)
     explicit = env.get("HARNESS_EXPORT_CONFIG")
     if explicit:
         return _expand_path(explicit, base_home)
+    if home is not None:
+        return Path(home).expanduser() / ".config" / "harness-export" / "harnesses.json"
     xdg = env.get("XDG_CONFIG_HOME")
     base = _expand_path(xdg, base_home) if xdg else base_home / ".config"
     return base / "harness-export" / "harnesses.json"
