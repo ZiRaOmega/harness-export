@@ -191,8 +191,15 @@ def _open_stream(path, passphrase, env=None):
     plaintext archive is never mistaken for an encrypted one and vice versa."""
     with open(path, "rb") as probe:
         magic = probe.read(2)
+    # A high bit in the first byte is the OpenPGP packet-header signature. Anything else
+    # (a text file, a truncated download, another tool's output) is not an archive at all:
+    # telling the user "passphrase required" would send them chasing the wrong problem.
+    looks_openpgp = bool(magic) and magic[0] & 0x80 == 0x80
     if passphrase is None:
         if magic != GZIP_MAGIC:
+            if not looks_openpgp:
+                raise IntegrityError(f"{path} n'est pas une archive harness-export "
+                                     "(ni gzip en clair, ni archive OpenPGP)")
             raise ArchiveError("l'archive est chiffrée : passphrase requise")
         f = open(path, "rb")
         try:
@@ -202,6 +209,9 @@ def _open_stream(path, passphrase, env=None):
         return
     if magic == GZIP_MAGIC:
         raise ArchiveError("l'archive n'est pas chiffrée : ne passez pas de passphrase")
+    if not looks_openpgp:
+        raise IntegrityError(f"{path} n'est pas une archive chiffrée valide "
+                             "(en-tête OpenPGP absent)")
     with open(path, "rb") as src:
         # gpg is fed by a thread through a hashing reader: the SHA-256 of the archive *file* (what
         # `<archive>.sha256` records) is known without a second pass over a possibly huge file.

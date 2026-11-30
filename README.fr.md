@@ -15,7 +15,7 @@ pas un convertisseur entre harness.
 - Python ≥ 3.10, **aucune dépendance Python** (bibliothèque standard uniquement).
 - Un exécutable externe : `gpg` (GnuPG) pour le chiffrement.
 - 81 harness et 112 emplacements connus d'origine — voir [CATALOG.md](CATALOG.md).
-- 95 tests, aucun accès réseau à l'exécution.
+- 180 tests (unitaires, fonctionnels, bout en bout, sécurité, non-régression), aucun accès réseau à l'exécution.
 
 ## Installation
 
@@ -216,9 +216,19 @@ deux canaux distincts. Ne commitez jamais ni l'une ni l'autre.
 ## Développement
 
 ```bash
-python3 -m unittest discover -s tests -t .    # 95 tests, HOME temporaires isolés
+python3 -m unittest discover -s tests -t .    # 180 tests, HOME temporaires isolés
 ruff check .
 python3 -m build && python3 -m twine check dist/*
+```
+
+La suite est organisée en couches, documentées dans [tests/README.md](tests/README.md) :
+unitaire, fonctionnel CLI, sécurité, bout en bout en sous-processus, contrats de
+non-régression et régressions de bugs passés. Deux garde-fous supplémentaires :
+
+```bash
+python3 -m coverage run --branch --source=harness_export -m unittest discover -s tests -t .
+python3 -m coverage report --omit='harness_export/catalog_data.py'   # actuel : 88 % de branches
+python3 tools/mutation_check.py    # casse cinq comportements, attend le rouge, restaure
 ```
 
 Arborescence :

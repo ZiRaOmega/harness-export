@@ -512,6 +512,9 @@ def cmd_verify(args) -> int:
     except archive.WrongPassphrase as exc:
         print(f"passphrase erronée : {exc}")
         return EXIT_PASSPHRASE
+    except archive.IntegrityError as exc:
+        print(f"archive INVALIDE : {exc}")
+        return EXIT_INVALID
     except archive.ArchiveError as exc:
         print(f"erreur : {exc}")
         return EXIT_ERROR
@@ -543,6 +546,9 @@ def cmd_import(args) -> int:
     except archive.WrongPassphrase as exc:
         print(f"passphrase erronée : {exc}")
         return EXIT_PASSPHRASE
+    except archive.IntegrityError as exc:
+        print(f"archive INVALIDE, rien n'a été écrit : {exc}")
+        return EXIT_INVALID
     except archive.ArchiveError as exc:
         print(f"erreur : {exc}")
         return EXIT_ERROR

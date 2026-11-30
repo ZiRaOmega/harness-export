@@ -6,6 +6,26 @@ implemented behaviour only; planned work is not listed as available.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-11-30
+
+### Added
+
+- A layered test suite: 180 tests covering units, functional CLI, safety
+  contracts, real subprocess end-to-end runs (including the interactive menu in a
+  pseudo-terminal), non-regression contracts and past-bug regressions.
+  `tests/README.md` documents the layers, the isolation rules and how to add a
+  test.
+- A branch-coverage gate (88 % measured, floor 85 %) and
+  `tools/mutation_check.py`, which breaks five critical behaviours on purpose and
+  requires the suite to go red before restoring them. Both run in CI.
+
+### Fixed
+
+- A corrupted manifest inside an archive is now reported as an invalid archive
+  (exit 2) instead of a generic error (exit 1).
+- A file that is neither gzip nor OpenPGP is now named as "not a harness-export
+  archive" instead of the misleading "encrypted: passphrase required".
+
 ## [1.0.1] - 2026-11-30
 
 ### Fixed

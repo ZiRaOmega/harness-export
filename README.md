@@ -13,7 +13,7 @@ between harnesses.
 - Python ≥ 3.10, **no Python dependencies** (standard library only).
 - One external executable: `gpg` (GnuPG) for encryption.
 - 81 harnesses and 112 locations known out of the box — see [CATALOG.md](CATALOG.md).
-- 95 tests, no network access at runtime.
+- 180 tests (unit, functional, end-to-end, safety, non-regression), no network access at runtime.
 
 ## Why another backup tool
 
@@ -242,9 +242,19 @@ separate channels. Never commit either one.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests -t .    # 95 tests, isolated temporary HOMEs
+python3 -m unittest discover -s tests -t .    # 180 tests, isolated temporary HOMEs
 ruff check .
 python3 -m build && python3 -m twine check dist/*
+```
+
+The suite is layered and documented in [tests/README.md](tests/README.md):
+unit, functional CLI, safety, real subprocess end-to-end, non-regression
+contracts and past-bug regressions. Two extra gates are available:
+
+```bash
+python3 -m coverage run --branch --source=harness_export -m unittest discover -s tests -t .
+python3 -m coverage report --omit='harness_export/catalog_data.py'   # current: 88 % branches
+python3 tools/mutation_check.py    # breaks five behaviours, expects red, restores
 ```
 
 Layout:

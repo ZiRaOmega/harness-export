@@ -24,6 +24,21 @@ python3 -m unittest discover -s tests -t .
 ruff check .
 ```
 
+The suite is layered (unit, functional CLI, safety, subprocess end-to-end,
+non-regression contracts, past-bug regressions); [tests/README.md](tests/README.md)
+explains which layer a new test belongs to and the isolation rules (temporary
+HOME, fresh `GNUPGHOME`, `@skipUnless(liveness.available())` on Linux-only
+checks). Two extra gates are expected to stay green:
+
+```sh
+python3 -m coverage run --branch --source=harness_export -m unittest discover -s tests -t .
+python3 -m coverage report --fail-under=85 --omit='harness_export/catalog_data.py'
+python3 tools/mutation_check.py     # must print MUTATIONS_DETECTED and exit 0
+```
+
+Add a mutation to `tools/mutation_check.py` when you introduce an invariant that
+would be catastrophic to lose (data loss, silent corruption, wrong exit code).
+
 The tests use isolated temporary data; do not replace them with tests against a
 real home directory or real credentials. CI runs the same checks and installs
 GnuPG explicitly on Ubuntu and macOS.
