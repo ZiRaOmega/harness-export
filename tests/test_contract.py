@@ -60,7 +60,10 @@ class CliSurfaceContract(unittest.TestCase):
 
     def test_pyproject_keeps_the_documented_contract(self):
         # Why: packaging metadata is part of the public contract (name, entry point, no runtime deps).
-        import tomllib
+        try:
+            import tomllib
+        except ImportError:                      # Python 3.10, still supported by the tool
+            self.skipTest("tomllib requires Python 3.11+")
         data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         self.assertEqual(data["project"]["name"], "harness-export")
         self.assertEqual(data["project"]["requires-python"], ">=3.10")
@@ -143,6 +146,13 @@ class ManifestContract(unittest.TestCase):
         for broken in ("not json", "[]", '{"x": 1}'):
             with self.assertRaises(ValueError):
                 manifest.Manifest.from_json(broken)
+        # A truncated/corrupted manifest must raise a domain error, not TypeError.
+        for incomplete in ('{"format_version": 1}',
+                           '{"format_version": 1, "encrypted": true}',
+                           '{"format_version": 1, "tool_version": "x", "created": "c", "profile": "full",'
+                           ' "encrypted": true, "source_home": "/h", "source_user": "u", "items": {}}'):
+            with self.assertRaises(ValueError):
+                manifest.Manifest.from_json(incomplete)
 
 
 class ArchiveFormatContract(unittest.TestCase):

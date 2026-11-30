@@ -174,8 +174,9 @@ class RegressionTest(unittest.TestCase):
     # ---- 2026-11: process names are not always "python3"
 
     def test_process_name_detection_does_not_assume_python3(self):
-        name = liveness._name(os.getpid())
-        self.assertTrue(name.startswith("python"), name)
+        if liveness.available():
+            name = liveness._name(os.getpid())
+            self.assertTrue(name.startswith("python"), name)
         # An unreadable /proc entry falls back to the pid, never to a hard-coded name.
         self.assertEqual(liveness._name(2 ** 22), str(2 ** 22))
 

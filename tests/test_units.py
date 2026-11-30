@@ -137,6 +137,7 @@ class ContentTest(unittest.TestCase):
 
 
 class LivenessTest(unittest.TestCase):
+    @unittest.skipUnless(liveness.available(), "needs /proc to inspect open descriptors")
     def test_open_files_finds_a_file_held_by_this_process(self):
         handle = tempfile.NamedTemporaryFile(delete=False)
         handle.write(b"x")

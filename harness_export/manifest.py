@@ -58,8 +58,24 @@ class Manifest:
                 "mettez à jour harness-export")
         if raw["format_version"] < FORMAT_VERSION:
             raise ValueError(f"format de manifeste {raw['format_version']} non supporté")
+        required = ("tool_version", "created", "profile", "encrypted", "source_home", "source_user")
+        missing = [key for key in required if key not in raw]
+        if missing:
+            raise ValueError("manifeste illisible : champ(s) manquant(s) " + ", ".join(missing))
+        if not isinstance(raw["encrypted"], bool):
+            raise ValueError("manifeste illisible : encrypted doit être un booléen")
+        for key in ("items", "empty_dirs", "excluded", "warnings", "git_repos"):
+            if key in raw and not isinstance(raw[key], list):
+                raise ValueError(f"manifeste illisible : {key} doit être une liste")
+        if "counts" in raw and not isinstance(raw["counts"], dict):
+            raise ValueError("manifeste illisible : counts doit être un objet")
+        if "dir_modes" in raw and not isinstance(raw["dir_modes"], dict):
+            raise ValueError("manifeste illisible : dir_modes doit être un objet")
         allowed = set(cls.__dataclass_fields__)
-        return cls(**{k: v for k, v in raw.items() if k in allowed})
+        try:
+            return cls(**{k: v for k, v in raw.items() if k in allowed})
+        except TypeError as exc:                      # a corrupted archive must never crash the CLI
+            raise ValueError(f"manifeste illisible : {exc}") from None
 
 
 def new_manifest(scan, source_home: str, encrypted: bool) -> Manifest:
