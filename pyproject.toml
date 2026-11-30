@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "harness-export"
+dynamic = ["version"]
+description = "Encrypted, verifiable export and restore of AI harness configurations"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+  { name = "ZiRaOmega", email = "33790787+ZiRaOmega@users.noreply.github.com" },
+]
+dependencies = []
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: System :: Archiving :: Backup",
+    "Topic :: Utilities",
+]
+
+[project.urls]
+Homepage = "https://github.com/ZiRaOmega/harness-export"
+Source = "https://github.com/ZiRaOmega/harness-export"
+Issues = "https://github.com/ZiRaOmega/harness-export/issues"
+Changelog = "https://github.com/ZiRaOmega/harness-export/blob/main/CHANGELOG.md"
+Security = "https://github.com/ZiRaOmega/harness-export/security/advisories/new"
+
+[project.scripts]
+harness-export = "harness_export.cli:main"
+
+[tool.setuptools]
+packages = ["harness_export"]
+
+[tool.setuptools.dynamic]
+version = { attr = "harness_export.__version__" }

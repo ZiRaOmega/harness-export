@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.tar.gz
+*.tar.gz.gpg
+.harness-export-restore-backup-*/
+
+# Python packaging and validation artifacts
+build/
+dist/
+*.egg-info/
+.ruff_cache/
+.coverage
+htmlcov/

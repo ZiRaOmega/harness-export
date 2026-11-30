@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""harness-export — lanceur. Fonctionne aussi via un lien symbolique (install.sh)."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+
+from harness_export.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())

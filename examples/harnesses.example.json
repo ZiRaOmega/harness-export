@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "harnesses": [
+    {
+      "id": "my-tool",
+      "name": "My Tool",
+      "roots": [".mytool"],
+      "doc_url": "https://example.com/my-tool/docs",
+      "rules": [
+        ["skills/**", "skills"],
+        ["cache/**", "cache"]
+      ]
+    },
+    {
+      "id": "notes-app",
+      "name": "Notes App",
+      "roots": [".notes-app/settings.json"]
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+# Changelog
+
+Notable changes to `harness-export` are recorded here. This file describes
+implemented behaviour only; planned work is not listed as available.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-11-30
+
+First public release.
+
+### Added
+
+- `list`: 81 built-in harnesses and 112 `$HOME` locations, with presence
+  detection and a generated Markdown catalog (`CATALOG.md`).
+- `scan`: read-only inventory of included and excluded paths, with the reason for
+  each exclusion, three profiles (`core`, `full`, `everything`), `--only`,
+  `--include`, `--exclude` and JSON output.
+- `export`: streaming tar archive, encrypted with GnuPG by default
+  (AES-256, SHA-512 S2K), plus a `<archive>.sha256` sidecar. `--plaintext` is
+  explicit and discouraged. Files are created mode `0600`.
+- Per-member SHA-256 hashes in a manifest stored as the **last** archive member,
+  so truncation and tampering are detectable.
+- `verify`: re-reads the archive, checks the archive digest and every member
+  against the manifest, with distinct exit codes for an invalid archive (2) and a
+  wrong passphrase (4).
+- `import`: restore plan, `--dry-run`, explicit confirmation (`--yes`), automatic
+  backup of replaced files (`~/.harness-export-restore-backup-DATE/`),
+  `--no-overwrite`, `--backup-dir`, `--allow-external`.
+- Restore guards: archive digest mismatch, plan/archive mismatch, path traversal
+  and symlinked parents, files held open by an agent (Linux `/proc`), running as
+  root, insufficient disk space, unsupported newer archive format.
+- SQLite snapshots through the SQLite backup API (WAL included) and
+  `PRAGMA quick_check` before installation on restore.
+- Symlinks preserved as links, never followed; permissions of files and
+  restrictive directories restored; git checkouts excluded and reported with
+  commit, branch, remote and dirty state; Ollama manifests exported instead of
+  model weights.
+- Interactive two-choice menu when run without arguments in a terminal.
+- Bilingual help, menu and prompts (English/French), detected from the locale or
+  forced with `--lang fr|en`.
+- User-defined harness catalog: `catalog list|add|remove|path`, validated JSON at
+  `~/.config/harness-export/harnesses.json` (or `HARNESS_EXPORT_CONFIG` /
+  `XDG_CONFIG_HOME`), merged with the built-in catalog, with root and identifier
+  collision checks and `never-export` guarantees preserved.
+- Packaging: `pyproject.toml` (setuptools, dynamic version, console script,
+  Python ≥ 3.10, no runtime dependencies), MIT license, `SECURITY.md`,
+  `CONTRIBUTING.md`, GitHub Actions CI (Linux/macOS, Ruff, tests, build and
+  `twine check`) and Dependabot for Actions.
+- Documentation in English (`README.md`) and French (`README.fr.md`), plus
+  `examples/harnesses.example.json`.
+
+### Known limitations
+
+- Detailed `scan`, `export` and `import` reports are written in French; help,
+  menu and prompts are bilingual.
+- File-in-use detection requires `/proc` and is therefore Linux-only.
+- No continuous synchronisation and no conversion between harnesses.
